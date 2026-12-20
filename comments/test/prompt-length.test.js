@@ -4,7 +4,7 @@ const test = require('node:test');
 const vm = require('node:vm');
 
 const html = fs.readFileSync('index.html', 'utf8');
-const functionStart = html.indexOf('const buildCommentPrompt =');
+const functionStart = html.indexOf('const getCommentNameMode =');
 const functionEnd = html.indexOf('const generateCommentWithGemini =', functionStart);
 const buildCommentPromptSource = html.slice(functionStart, functionEnd);
 
@@ -156,6 +156,38 @@ test('model discovery only runs from the manual refresh control', () => {
     assert.doesNotMatch(html, /\}, \[settings\.apiKey\]\);/);
     assert.match(html, /onClick=\{refreshAvailableModels\}/);
     assert.match(html, /aria-label="重新整理 Model 清單"/);
+});
+
+test('name modes handle legacy settings and names with no given name', () => {
+    const getCommentName = vm.runInNewContext(`${buildCommentPromptSource}\ngetCommentName`);
+
+    assert.equal(getCommentName('  王小明  ', 'none'), '');
+    assert.equal(getCommentName('  王小明  ', 'given'), '小明');
+    assert.equal(getCommentName('  王小明  ', 'full'), '王小明');
+    assert.equal(getCommentName('王小明', true), '王小明');
+    assert.equal(getCommentName('王小明', false), '');
+    assert.equal(getCommentName('𠮷小明', 'given'), '小明');
+    assert.equal(getCommentName('王', 'given'), '');
+    assert.equal(getCommentName(undefined, 'given'), '');
+});
+
+test('buildCommentPrompt uses the selected name mode throughout the prompt', () => {
+    const namedStudent = { ...student, name: '王小明' };
+    const promptFor = includeName => context.buildCommentPrompt(namedStudent, {
+        ...baseSettings,
+        includeName,
+    });
+    const given = promptFor('given');
+    assert.match(given, /學生姓名：小明/);
+    assert.match(given, /老師覺得 小明 是/);
+    assert.doesNotMatch(given, /王小明/);
+
+    const anonymous = promptFor('none');
+    assert.match(anonymous, /學生姓名：該生/);
+    assert.match(anonymous, /老師覺得 你 是/);
+    assert.doesNotMatch(anonymous, /小明/);
+
+    assert.match(promptFor('full'), /老師覺得 王小明 是/);
 });
 
 test('model discovery loads every page and prioritizes available defaults', async () => {

@@ -111,7 +111,7 @@
             className: "1年1班",
             tone: "溫暖",
             commentLength: 30,
-            includeName: true,
+            includeName: 'full',
             includeClosing: true,
             apiKey: "",
             model: "gemini-3.5-flash-lite"
@@ -485,6 +485,21 @@
             return [...defaults, ...[...modelIds].sort()];
         };
 
+        const getCommentNameMode = mode => {
+            if (mode === false || mode === 'none') return 'none';
+            if (mode === 'given') return 'given';
+            return 'full';
+        };
+
+        const getCommentName = (name, mode) => {
+            const trimmedName = name?.trim() || '';
+            switch (getCommentNameMode(mode)) {
+                case 'none': return '';
+                case 'given': return Array.from(trimmedName).slice(1).join('').trim();
+                default: return trimmedName;
+            }
+        };
+
         const buildCommentPrompt = (student, settings) => {
             const toneMap = {
                 "溫暖": "溫暖、充滿鼓勵與關懷",
@@ -496,9 +511,9 @@
                 ? configuredCommentLength
                 : DEFAULT_SETTINGS.commentLength;
             const lengthDescription = `約 ${commentLength} 字`;
-            const shouldIncludeName = settings.includeName !== false && student.name?.trim();
-            const studentReference = shouldIncludeName ? student.name.trim() : '該生';
-            const openingReference = shouldIncludeName ? student.name.trim() : '你';
+            const name = getCommentName(student.name, settings.includeName);
+            const studentReference = name || '該生';
+            const openingReference = name || '你';
 
             let prompt = `你是一位台灣國中小學教師，正在撰寫學生的期末評語。
 請根據以下資訊撰寫評語：
@@ -509,7 +524,7 @@
 
 強制指示：
 1. 產生的評語必須現代、口語化，像是對家長或學生說話的感覺。
-2. 開頭請盡量使用類似「老師覺得 ${shouldIncludeName ? student.name.trim() : '你'} 是..」、「${openingReference} 是個....」、「${openingReference} 一直以來....」的方式。
+2. 開頭請盡量使用類似「老師覺得 ${openingReference} 是..」、「${openingReference} 是個....」、「${openingReference} 一直以來....」的方式。
 3. 如果有提供特質標籤，請務必將這些特質自然地揉合進評語的句子中，不要只是條列。
 4. 絕對不要輸出任何引言（例如「這是一段評語：」）、問候語或解釋，直接輸出評語內容本身即可。
 `;
@@ -1354,14 +1369,17 @@
                                         <span className="text-sm font-medium text-gray-600">字</span>
                                     </div>
                                     <div className="h-6 w-px bg-gray-300"></div>
-                                    <label className="flex items-center gap-2 px-2 cursor-pointer group">
-                                        <input 
-                                            type="checkbox" 
-                                            checked={settings.includeName}
-                                            onChange={e => setSettings({...settings, includeName: e.target.checked})}
-                                            className="w-4 h-4 text-blue-600 rounded focus:ring-blue-500 border-gray-300 cursor-pointer"
-                                        />
-                                        <span className="text-sm font-medium text-gray-600 group-hover:text-gray-900 transition-colors">帶入姓名</span>
+                                    <label className="flex items-center gap-2 px-2 text-sm font-medium text-gray-600">
+                                        <span>姓名</span>
+                                        <select
+                                            value={getCommentNameMode(settings.includeName)}
+                                            onChange={e => setSettings({...settings, includeName: e.target.value})}
+                                            className="rounded border-gray-300 bg-white px-2 py-1"
+                                        >
+                                            <option value="none">不帶入姓名</option>
+                                            <option value="given">帶入名</option>
+                                            <option value="full">帶入姓名</option>
+                                        </select>
                                     </label>
                                     <label className="flex items-center gap-2 px-2 cursor-pointer group">
                                         <input 
