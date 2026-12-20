@@ -158,6 +158,54 @@ test('model discovery only runs from the manual refresh control', () => {
     assert.match(html, /aria-label="重新整理 Model 清單"/);
 });
 
+test('model discovery loads every page and prioritizes available defaults', async () => {
+    const defaults = html.match(/const DEFAULT_GEMINI_MODELS = \[[\s\S]*?\];/)[0];
+    const discovery = html.match(/const getModelId = [\s\S]*?(?=const buildCommentPrompt =)/)[0];
+    const calls = [];
+    const model = (id, method = 'generateContent') => ({
+        name: `models/${id}`,
+        supportedGenerationMethods: [method],
+    });
+    const pages = [
+        {
+            models: [
+                model('gemini-new-text'),
+                model('gemini-new-tts'),
+                model('gemini-new-embedding', 'embedContent'),
+            ],
+            nextPageToken: 'another&page',
+        },
+        {
+            models: [
+                model('gemini-new-text'),
+                model('gemini-3.8-flash'),
+                model('gemini-3.5-flash-lite'),
+            ],
+        },
+    ];
+    const fetch = async (url, options) => {
+        calls.push({ url: new URL(url), options });
+        return { ok: true, json: async () => pages.shift() };
+    };
+    const discover = vm.runInNewContext(`${defaults}\n${discovery}\nfetchAvailableGeminiModels`, {
+        fetch,
+        URL,
+    });
+
+    assert.deepEqual(Array.from(await discover('test-key')), [
+        'gemini-3.5-flash-lite',
+        'gemini-3.8-flash',
+        'gemini-new-text',
+    ]);
+    assert.equal(calls.length, 2);
+    assert.equal(calls[0].url.searchParams.has('pageToken'), false);
+    assert.equal(calls[1].url.searchParams.get('pageToken'), 'another&page');
+    for (const { options } of calls) {
+        assert.equal(options.cache, 'no-store');
+        assert.equal(options.headers['x-goog-api-key'], 'test-key');
+    }
+});
+
 test('header places API key and model controls beside the title on wide screens', () => {
     assert.match(html, /max-w-7xl mx-auto px-4 py-3 sm:px-6 lg:px-8/);
     assert.match(html, /flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3/);
