@@ -608,8 +608,8 @@
                     aria-modal="true"
                     aria-labelledby="prompt-preview-title"
                 >
-                    <div className="bg-white rounded-2xl shadow-2xl w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden">
-                        <div className="flex justify-between items-center p-5 border-b border-gray-100">
+                    <div className="bg-white rounded-2xl shadow-2xl w-full max-w-3xl h-[90vh] supports-[height:90dvh]:h-[90dvh] max-h-full flex flex-col overflow-hidden">
+                        <div className="flex shrink-0 justify-between items-center p-5 border-b border-gray-100">
                             <h2 id="prompt-preview-title" className="text-xl font-bold text-gray-800">
                                 預覽要送出的 Prompt
                             </h2>
@@ -628,7 +628,7 @@
                             onChange={event => onPromptChange(event.target.value)}
                             className="flex-1 min-h-0 resize-none overflow-auto p-5 bg-gray-50 text-sm text-gray-700 leading-relaxed"
                         />
-                        <div className="p-5 border-t border-gray-100 bg-white flex justify-end gap-3">
+                        <div className="shrink-0 p-5 border-t border-gray-100 bg-white flex justify-end gap-3">
                             <button
                                 type="button"
                                 onClick={onClose}
