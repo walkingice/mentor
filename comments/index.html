@@ -598,8 +598,8 @@
             }
         };
 
-        const PromptPreviewDialog = ({ prompt, onClose, onConfirm }) => {
-            if (!prompt) return null;
+        const PromptPreviewDialog = ({ prompt, onPromptChange, onClose, onConfirm }) => {
+            if (prompt == null) return null;
 
             return (
                 <div
@@ -622,9 +622,12 @@
                                 <Icon name="x" />
                             </button>
                         </div>
-                        <pre className="flex-1 overflow-auto whitespace-pre-wrap break-words p-5 bg-gray-50 text-sm text-gray-700 leading-relaxed">
-                            {prompt}
-                        </pre>
+                        <textarea
+                            aria-label="編輯 Prompt"
+                            value={prompt}
+                            onChange={event => onPromptChange(event.target.value)}
+                            className="flex-1 min-h-0 resize-none overflow-auto p-5 bg-gray-50 text-sm text-gray-700 leading-relaxed"
+                        />
                         <div className="p-5 border-t border-gray-100 bg-white flex justify-end gap-3">
                             <button
                                 type="button"
@@ -636,7 +639,8 @@
                             <button
                                 type="button"
                                 onClick={onConfirm}
-                                className="px-5 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors font-medium"
+                                disabled={!prompt.trim()}
+                                className="px-5 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors font-medium disabled:opacity-50 disabled:cursor-not-allowed"
                             >
                                 確認並送出
                             </button>
@@ -1117,7 +1121,7 @@
             };
 
             const handleConfirmPrompt = () => {
-                if (!promptPreview) return;
+                if (!promptPreview?.prompt.trim()) return;
 
                 const { studentId } = promptPreview;
                 setPromptPreview(null);
@@ -1635,6 +1639,7 @@
 
                     <PromptPreviewDialog
                         prompt={promptPreview?.prompt}
+                        onPromptChange={prompt => setPromptPreview(previous => previous && { ...previous, prompt })}
                         onClose={() => setPromptPreview(null)}
                         onConfirm={handleConfirmPrompt}
                     />

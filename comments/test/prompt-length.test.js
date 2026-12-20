@@ -158,6 +158,46 @@ test('model discovery only runs from the manual refresh control', () => {
     assert.match(html, /aria-label="重新整理 Model 清單"/);
 });
 
+test('confirming an edited prompt sends the draft verbatim and skips blank drafts', async () => {
+    const generator = html.match(/const generateCommentWithGemini = [\s\S]*?(?=const PromptPreviewDialog =)/)[0];
+    const confirm = html.match(/const handleConfirmPrompt = [\s\S]*?(?=const addStudent =)/)[0];
+    const sent = [];
+    const sandbox = {
+        isGeminiModelId: () => true,
+        fetch: async (url, { body }) => {
+            sent.push(JSON.parse(body).contents[0].parts[0].text);
+            return {
+                ok: true,
+                json: async () => ({ candidates: [{ content: { parts: [{ text: '評語' }] } }] }),
+            };
+        },
+        console,
+    };
+    const submit = vm.runInNewContext(`${generator}
+        promptPreview => {
+            let request;
+            let closed = false;
+            const setPromptPreview = value => { closed = value === null; };
+            const handleGenerateComment = (studentId, prompt) => {
+                request = generateCommentWithGemini({}, { apiKey: 'test-key', model: 'gemini-test' }, prompt);
+            };
+            ${confirm}
+            handleConfirmPrompt();
+            return { closed, request };
+        }`, sandbox);
+
+    const draft = '  自訂開場\n第二行  ';
+    const submission = submit({ studentId: 1, prompt: draft });
+    assert.equal(submission.closed, true);
+    await submission.request;
+    assert.deepEqual(sent, [draft]);
+
+    const blank = submit({ studentId: 1, prompt: '  \n ' });
+    assert.equal(blank.closed, false);
+    assert.equal(blank.request, undefined);
+    assert.deepEqual(sent, [draft]);
+});
+
 test('name modes handle legacy settings and names with no given name', () => {
     const getCommentName = vm.runInNewContext(`${buildCommentPromptSource}\ngetCommentName`);
 
