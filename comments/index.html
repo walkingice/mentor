@@ -114,12 +114,12 @@
             includeName: true,
             includeClosing: true,
             apiKey: "",
-            model: "gemini-3.1-flash-lite"
+            model: "gemini-3.5-flash-lite"
         };
 
         const DEFAULT_GEMINI_MODELS = [
-            "gemini-3.1-flash-lite",
-            "gemini-3.5-flash"
+            "gemini-3.5-flash-lite",
+            "gemini-3.8-flash"
         ];
 
         const createStudent = () => ({
@@ -445,31 +445,44 @@
 
         const getModelId = modelName => modelName.replace(/^models\//, '');
 
-        const isStableTextModel = model => {
-            const modelId = getModelId(model.name || '');
-            return DEFAULT_GEMINI_MODELS.includes(modelId)
-                && (model.supportedGenerationMethods || []).includes('generateContent');
+        const isGeminiModelId = modelId => /^gemini-[a-z0-9][a-z0-9.-]*$/.test(modelId);
+
+        const migrateGeminiModel = id => {
+            if (id === 'gemini-3.1-flash-lite') return DEFAULT_GEMINI_MODELS[0];
+            if (id === 'gemini-3.5-flash') return DEFAULT_GEMINI_MODELS[1];
+            return id;
         };
 
         const fetchAvailableGeminiModels = async apiKey => {
-            const response = await fetch(
-                'https://generativelanguage.googleapis.com/v1beta/models',
-                { headers: { 'x-goog-api-key': apiKey } }
-            );
-            const result = await response.json().catch(() => ({}));
+            const url = new URL('https://generativelanguage.googleapis.com/v1beta/models');
+            const modelIds = new Set();
 
-            if (!response.ok) {
-                const errorMessage = result?.error?.message;
-                throw new Error(errorMessage || `模型清單請求失敗，狀態碼: ${response.status}`);
-            }
+            do {
+                const response = await fetch(url.toString(), {
+                    cache: 'no-store',
+                    headers: { 'x-goog-api-key': apiKey }
+                });
+                if (!response.ok) {
+                    const error = await response.json().catch(() => ({}));
+                    throw new Error(error?.error?.message || `模型清單請求失敗，狀態碼: ${response.status}`);
+                }
 
-            return (result.models || [])
-                .filter(isStableTextModel)
-                .map(model => getModelId(model.name))
-                .filter(Boolean)
-                .sort((first, second) => (
-                    DEFAULT_GEMINI_MODELS.indexOf(first) - DEFAULT_GEMINI_MODELS.indexOf(second)
-                ));
+                const result = await response.json();
+                for (const model of result.models || []) {
+                    const id = getModelId(model.name || '');
+                    if (isGeminiModelId(id)
+                        && !/(?:^|-)(?:image|tts|audio|live|embedding|transcribe|omni)(?:-|$)/.test(id)
+                        && model.supportedGenerationMethods?.includes('generateContent')) {
+                        modelIds.add(id);
+                    }
+                }
+
+                if (!result.nextPageToken) break;
+                url.searchParams.set('pageToken', result.nextPageToken);
+            } while (true);
+
+            const defaults = DEFAULT_GEMINI_MODELS.filter(id => modelIds.delete(id));
+            return [...defaults, ...[...modelIds].sort()];
         };
 
         const buildCommentPrompt = (student, settings) => {
@@ -516,7 +529,7 @@
                 throw new Error("請先在最上方貼上您的 Gemini API 金鑰！");
             }
 
-            const model = DEFAULT_GEMINI_MODELS.includes(settings.model)
+            const model = isGeminiModelId(settings.model)
                 ? settings.model
                 : DEFAULT_GEMINI_MODELS[0];
             const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
@@ -988,6 +1001,12 @@
 
         const App = () => {
             const [settings, setSettings] = useLocalStorage('teacher-settings', DEFAULT_SETTINGS);
+            useEffect(() => {
+                const model = migrateGeminiModel(settings.model);
+                if (model !== settings.model) {
+                    setSettings(previous => ({ ...previous, model: migrateGeminiModel(previous.model) }));
+                }
+            }, []);
             const [students, setStudents] = useLocalStorage('teacher-students', INITIAL_STUDENTS);
             const [presetTraits, setPresetTraits] = useLocalStorage('teacher-preset-traits', DEFAULT_PRESET_TRAITS);
             
@@ -998,7 +1017,13 @@
             const [deletingId, setDeletingId] = useState(null);
             const [copiedId, setCopiedId] = useState(null);
             const [showApiKey, setShowApiKey] = useState(false);
-            const [availableModels, setAvailableModels] = useState(DEFAULT_GEMINI_MODELS);
+            const [availableModels, setAvailableModels] = useState(() => {
+                const model = migrateGeminiModel(settings.model);
+                if (!isGeminiModelId(model) || DEFAULT_GEMINI_MODELS.includes(model)) {
+                    return DEFAULT_GEMINI_MODELS;
+                }
+                return [...DEFAULT_GEMINI_MODELS, model];
+            });
             const [modelError, setModelError] = useState(null);
             const [isLoadingModels, setIsLoadingModels] = useState(false);
             const [removingId, setRemovingId] = useState(null);
@@ -1021,15 +1046,11 @@
                     }
 
                     setAvailableModels(models);
-                    if (!models.includes(settings.model)) {
-                        setSettings({ ...settings, model: models[0] });
-                    }
+                    setSettings(previous => models.includes(previous.model)
+                        ? previous
+                        : { ...previous, model: models[0] });
                 } catch (error) {
                     console.error("Model Discovery Error:", error);
-                    setAvailableModels(DEFAULT_GEMINI_MODELS);
-                    if (!DEFAULT_GEMINI_MODELS.includes(settings.model)) {
-                        setSettings({ ...settings, model: DEFAULT_GEMINI_MODELS[0] });
-                    }
                     setModelError(error.message);
                 } finally {
                     setIsLoadingModels(false);
@@ -1216,6 +1237,7 @@
                                             value={settings.apiKey || ""}
                                             onChange={e => setSettings({...settings, apiKey: e.target.value})}
                                             placeholder="請貼上 Gemini API 金鑰"
+                                            disabled={isLoadingModels}
                                             className="bg-transparent text-sm font-medium text-gray-700 outline-none w-44 placeholder-blue-300 border-none focus:ring-0 p-0"
                                         />
                                         <button 
